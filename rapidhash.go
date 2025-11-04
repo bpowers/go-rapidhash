@@ -30,7 +30,6 @@ package rapidhash
 import (
 	"encoding/binary"
 	"math/bits"
-	"unsafe"
 )
 
 // defaultSecret contains the default secret parameters used by the hash functions.
@@ -43,20 +42,6 @@ var defaultSecret = [8]uint64{
 	0xe7037ed1a0b428db,
 	0x90ed1765281c388c,
 	0xaaaaaaaaaaaaaaaa,
-}
-
-// byteOrder is set to the platform's native byte order at package initialization.
-var byteOrder binary.ByteOrder
-
-func init() {
-	// Detect endianness at runtime
-	buf := [2]byte{}
-	*(*uint16)(unsafe.Pointer(&buf[0])) = uint16(0x0102)
-	if buf[0] == 1 {
-		byteOrder = binary.BigEndian
-	} else {
-		byteOrder = binary.LittleEndian
-	}
 }
 
 // rapidMum performs a 64×64→128-bit multiply, overwriting the input values.
@@ -78,18 +63,20 @@ func rapidMix(a, b uint64) uint64 {
 	return a ^ b
 }
 
-// rapidRead64 reads a uint64 from the byte slice with appropriate endianness handling.
+// rapidRead64 reads a uint64 from the byte slice.
+// Assumes little-endian (x86-64, ARM64, RISC-V).
 //
 //go:inline
 func rapidRead64(p []byte) uint64 {
-	return byteOrder.Uint64(p)
+	return binary.LittleEndian.Uint64(p)
 }
 
 // rapidRead32 reads a uint32 from the byte slice and returns it as uint64.
+// Assumes little-endian (x86-64, ARM64, RISC-V).
 //
 //go:inline
 func rapidRead32(p []byte) uint64 {
-	return uint64(byteOrder.Uint32(p))
+	return uint64(binary.LittleEndian.Uint32(p))
 }
 
 // Hash computes a 64-bit hash of the input data using the given seed.
@@ -153,15 +140,36 @@ func hashInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 			see5 := seed
 			see6 := seed
 
-			// RAPIDHASH_COMPACT mode: process 112 bytes at a time
-			for i > 112 {
-				seed = rapidMix(rapidRead64(key[offset:])^secret[0], rapidRead64(key[offset+8:])^seed)
-				see1 = rapidMix(rapidRead64(key[offset+16:])^secret[1], rapidRead64(key[offset+24:])^see1)
-				see2 = rapidMix(rapidRead64(key[offset+32:])^secret[2], rapidRead64(key[offset+40:])^see2)
-				see3 = rapidMix(rapidRead64(key[offset+48:])^secret[3], rapidRead64(key[offset+56:])^see3)
-				see4 = rapidMix(rapidRead64(key[offset+64:])^secret[4], rapidRead64(key[offset+72:])^see4)
-				see5 = rapidMix(rapidRead64(key[offset+80:])^secret[5], rapidRead64(key[offset+88:])^see5)
-				see6 = rapidMix(rapidRead64(key[offset+96:])^secret[6], rapidRead64(key[offset+104:])^see6)
+			// RAPIDHASH_UNROLLED mode: process 224 bytes at a time for maximum throughput
+			for i > 224 {
+				p := key[offset : offset+224 : offset+224]
+				seed = rapidMix(rapidRead64(p)^secret[0], rapidRead64(p[8:])^seed)
+				see1 = rapidMix(rapidRead64(p[16:])^secret[1], rapidRead64(p[24:])^see1)
+				see2 = rapidMix(rapidRead64(p[32:])^secret[2], rapidRead64(p[40:])^see2)
+				see3 = rapidMix(rapidRead64(p[48:])^secret[3], rapidRead64(p[56:])^see3)
+				see4 = rapidMix(rapidRead64(p[64:])^secret[4], rapidRead64(p[72:])^see4)
+				see5 = rapidMix(rapidRead64(p[80:])^secret[5], rapidRead64(p[88:])^see5)
+				see6 = rapidMix(rapidRead64(p[96:])^secret[6], rapidRead64(p[104:])^see6)
+				seed = rapidMix(rapidRead64(p[112:])^secret[0], rapidRead64(p[120:])^seed)
+				see1 = rapidMix(rapidRead64(p[128:])^secret[1], rapidRead64(p[136:])^see1)
+				see2 = rapidMix(rapidRead64(p[144:])^secret[2], rapidRead64(p[152:])^see2)
+				see3 = rapidMix(rapidRead64(p[160:])^secret[3], rapidRead64(p[168:])^see3)
+				see4 = rapidMix(rapidRead64(p[176:])^secret[4], rapidRead64(p[184:])^see4)
+				see5 = rapidMix(rapidRead64(p[192:])^secret[5], rapidRead64(p[200:])^see5)
+				see6 = rapidMix(rapidRead64(p[208:])^secret[6], rapidRead64(p[216:])^see6)
+				offset += 224
+				i -= 224
+			}
+
+			if i > 112 {
+				p := key[offset : offset+112 : offset+112]
+				seed = rapidMix(rapidRead64(p)^secret[0], rapidRead64(p[8:])^seed)
+				see1 = rapidMix(rapidRead64(p[16:])^secret[1], rapidRead64(p[24:])^see1)
+				see2 = rapidMix(rapidRead64(p[32:])^secret[2], rapidRead64(p[40:])^see2)
+				see3 = rapidMix(rapidRead64(p[48:])^secret[3], rapidRead64(p[56:])^see3)
+				see4 = rapidMix(rapidRead64(p[64:])^secret[4], rapidRead64(p[72:])^see4)
+				see5 = rapidMix(rapidRead64(p[80:])^secret[5], rapidRead64(p[88:])^see5)
+				see6 = rapidMix(rapidRead64(p[96:])^secret[6], rapidRead64(p[104:])^see6)
 				offset += 112
 				i -= 112
 			}
@@ -239,11 +247,12 @@ func hashMicroInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 			see4 := seed
 
 			for i > 80 {
-				seed = rapidMix(rapidRead64(key[offset:])^secret[0], rapidRead64(key[offset+8:])^seed)
-				see1 = rapidMix(rapidRead64(key[offset+16:])^secret[1], rapidRead64(key[offset+24:])^see1)
-				see2 = rapidMix(rapidRead64(key[offset+32:])^secret[2], rapidRead64(key[offset+40:])^see2)
-				see3 = rapidMix(rapidRead64(key[offset+48:])^secret[3], rapidRead64(key[offset+56:])^see3)
-				see4 = rapidMix(rapidRead64(key[offset+64:])^secret[4], rapidRead64(key[offset+72:])^see4)
+				p := key[offset : offset+80 : offset+80]
+				seed = rapidMix(rapidRead64(p)^secret[0], rapidRead64(p[8:])^seed)
+				see1 = rapidMix(rapidRead64(p[16:])^secret[1], rapidRead64(p[24:])^see1)
+				see2 = rapidMix(rapidRead64(p[32:])^secret[2], rapidRead64(p[40:])^see2)
+				see3 = rapidMix(rapidRead64(p[48:])^secret[3], rapidRead64(p[56:])^see3)
+				see4 = rapidMix(rapidRead64(p[64:])^secret[4], rapidRead64(p[72:])^see4)
 				offset += 80
 				i -= 80
 			}
@@ -310,9 +319,10 @@ func hashNanoInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 			see2 := seed
 
 			for i > 48 {
-				seed = rapidMix(rapidRead64(key[offset:])^secret[0], rapidRead64(key[offset+8:])^seed)
-				see1 = rapidMix(rapidRead64(key[offset+16:])^secret[1], rapidRead64(key[offset+24:])^see1)
-				see2 = rapidMix(rapidRead64(key[offset+32:])^secret[2], rapidRead64(key[offset+40:])^see2)
+				p := key[offset : offset+48 : offset+48]
+				seed = rapidMix(rapidRead64(p)^secret[0], rapidRead64(p[8:])^seed)
+				see1 = rapidMix(rapidRead64(p[16:])^secret[1], rapidRead64(p[24:])^see1)
+				see2 = rapidMix(rapidRead64(p[32:])^secret[2], rapidRead64(p[40:])^see2)
 				offset += 48
 				i -= 48
 			}
