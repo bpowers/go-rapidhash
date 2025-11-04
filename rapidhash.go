@@ -105,6 +105,8 @@ func HashNano(key []byte, seed uint64) uint64 {
 }
 
 // hashInternal is the core implementation of the general-purpose hash function.
+//
+//go:inline
 func hashInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 	length := uint64(len(key))
 	seed ^= rapidMix(seed^secret[2], secret[1])
@@ -213,6 +215,8 @@ func hashInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 }
 
 // hashMicroInternal is the core implementation of the micro hash function.
+//
+//go:inline
 func hashMicroInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 	length := uint64(len(key))
 	seed ^= rapidMix(seed^secret[2], secret[1])
@@ -287,6 +291,8 @@ func hashMicroInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 }
 
 // hashNanoInternal is the core implementation of the nano hash function.
+//
+//go:inline
 func hashNanoInternal(key []byte, seed uint64, secret *[8]uint64) uint64 {
 	length := uint64(len(key))
 	seed ^= rapidMix(seed^secret[2], secret[1])
