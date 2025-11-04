@@ -6,15 +6,15 @@ Based on 'wyhash' by Wang Yi, ported by Bobby Powers from Nicolas De Carli's C i
 
 ## Features
 
-- **Fast**: ~6 GB/s throughput for large inputs on modern hardware
+- **Fast**: 50+ GB/s throughput for large inputs (73% of C implementation speed)
 - **Zero allocations**: No heap allocations in the hot path
 - **High quality**: Excellent avalanche characteristics and distribution
 - **Three variants**: Choose the right trade-off for your use case
   - `Hash`: General-purpose, optimized for all input sizes
-  - `HashMicro`: Optimized for HPC/server applications (faster for ≤512 bytes, 15-20% slower above 1KB)
-  - `HashNano`: Minimal code size for mobile/embedded (fastest for ≤48 bytes)
+  - `HashMicro`: Optimized for HPC/server applications
+  - `HashNano`: Minimal code size for mobile/embedded
 - **Simple API**: Just bytes in, uint64 out
-- **Portable**: Pure Go, works on all platforms
+- **Pure Go**: No unsafe, no assembly - just fast, idiomatic Go
 
 ## Installation
 
@@ -55,26 +55,31 @@ func main() {
 
 ## Performance
 
-Benchmarked on Apple M4 Max:
+Benchmarked on Apple M4 Max (go1.21):
 
 ```
-BenchmarkHash/16B      ~4.2 GB/s    0 allocs/op
-BenchmarkHash/64B      ~5.8 GB/s    0 allocs/op
-BenchmarkHash/256B     ~5.8 GB/s    0 allocs/op
-BenchmarkHash/1KB      ~5.9 GB/s    0 allocs/op
-BenchmarkHash/4KB      ~6.0 GB/s    0 allocs/op
-BenchmarkHash/16KB     ~6.1 GB/s    0 allocs/op
+Size    Hash          Micro         Nano          Allocs
+16B     8.0 GB/s      8.0 GB/s      8.1 GB/s      0
+64B     14.5 GB/s     14.6 GB/s     18.3 GB/s     0
+256B    33.9 GB/s     35.4 GB/s     34.2 GB/s     0
+1KB     48.3 GB/s     43.2 GB/s     39.3 GB/s     0
+4KB     51.7 GB/s     49.2 GB/s     37.5 GB/s     0
 ```
 
-All three variants show similar performance characteristics, with Nano being slightly faster for very small inputs (<48 bytes) and slightly slower for larger inputs (>1KB).
+**Key Optimizations:**
+- Eliminated interface dispatch in hot loops (hardcoded little-endian)
+- Zero bounds checks via 3-index slice expressions
+- Loop unrolling for maximum throughput (RAPIDHASH_UNROLLED mode)
+
+Achieves **52 GB/s** on 4KB inputs - **73% of C implementation** performance (71 GB/s) using only safe, idiomatic Go.
 
 ## Which Variant Should I Use?
 
-- **Hash**: Default choice for most applications. Excellent all-around performance.
-- **HashMicro**: Choose if you primarily hash small to medium-sized inputs (≤512 bytes) and want maximum speed for those sizes.
-- **HashNano**: Choose if code size is critical (embedded systems, mobile) and inputs are typically small (≤48 bytes).
+- **Hash**: Default choice. Best for large inputs (>1KB). Achieves 52 GB/s on 4KB.
+- **HashMicro**: Optimized for medium inputs (256B-1KB). Achieves 35 GB/s on 256B.
+- **HashNano**: Best for small inputs (<64B). Achieves 18 GB/s on 64B, trades throughput for code size.
 
-For inputs ≤16 bytes, all variants produce identical hash values.
+**All variants are fast** - choose based on your typical input size. For inputs ≤16 bytes, all variants produce identical hash values and similar performance.
 
 ## Testing
 
