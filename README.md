@@ -2,7 +2,7 @@
 
 A faithful, idiomatic Go port of [rapidhash](https://github.com/Nicoshev/rapidhash) V3 - a very fast, high-quality, platform-independent hashing algorithm.
 
-Based on 'wyhash' by Wang Yi, ported by Bobby Powers from Nicolas De Carli's C implementation.
+Based on 'wyhash' by Wang Yi, ported from Nicolas De Carli's C implementation.
 
 ## Features
 
@@ -11,8 +11,8 @@ Based on 'wyhash' by Wang Yi, ported by Bobby Powers from Nicolas De Carli's C i
 - **High quality**: Excellent avalanche characteristics and distribution
 - **Three variants**: Choose the right trade-off for your use case
   - `Hash`: General-purpose, optimized for all input sizes
-  - `HashMicro`: Optimized for HPC/server applications
-  - `HashNano`: Minimal code size for mobile/embedded
+  - `HashMicro`: Smaller instruction cache footprint, good balance between speed and code size
+  - `HashNano`: Smallest code footprint, fastest for 64B inputs, slower for large inputs
 - **Simple API**: Just bytes in, uint64 out
 - **Pure Go**: No unsafe, no assembly - just fast, idiomatic Go
 
@@ -66,18 +66,13 @@ Size    Hash          Micro         Nano          Allocs
 4KB     51.7 GB/s     49.2 GB/s     37.5 GB/s     0
 ```
 
-**Key Optimizations:**
-- Eliminated interface dispatch in hot loops (hardcoded little-endian)
-- Zero bounds checks via 3-index slice expressions
-- Loop unrolling for maximum throughput (RAPIDHASH_UNROLLED mode)
-
 Achieves **52 GB/s** on 4KB inputs - **73% of C implementation** performance (71 GB/s) using only safe, idiomatic Go.
 
 ## Which Variant Should I Use?
 
 - **Hash**: Default choice. Best for large inputs (>1KB). Achieves 52 GB/s on 4KB.
-- **HashMicro**: Optimized for medium inputs (256B-1KB). Achieves 35 GB/s on 256B.
-- **HashNano**: Best for small inputs (<64B). Achieves 18 GB/s on 64B, trades throughput for code size.
+- **HashMicro**: Better iCache footprint, nearly as fast as Hash.
+- **HashNano**: Best for something like a K/V service - fast for small inputs, tiny iCache footprint.
 
 **All variants are fast** - choose based on your typical input size. For inputs ≤16 bytes, all variants produce identical hash values and similar performance.
 
@@ -89,6 +84,8 @@ The implementation is validated against the original C implementation using exte
 go test -v
 ```
 
+(100% code coverage)
+
 Run benchmarks:
 
 ```bash
@@ -97,8 +94,4 @@ go test -bench=. -benchmem
 
 ## License
 
-MIT License - see LICENSE file for details.
-
-Original C implementation by Nicolas De Carli.
-Based on 'wyhash' by Wang Yi.
-Go port by Bobby Powers.
+MIT - see [LICENSE](./LICENSE) file for details.
